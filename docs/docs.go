@@ -847,7 +847,7 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "2.5.4",
+	Version:          "2.5.5",
 	Host:             "",
 	BasePath:         "/",
 	Schemes:          []string{},
