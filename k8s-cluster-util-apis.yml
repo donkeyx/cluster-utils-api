@@ -23,6 +23,17 @@ spec:
           # :latest still forces Always in kube even without imagePullPolicy.
           image: ghcr.io/donkeyx/cluster-utils-api:2.5.5
           # Alternative: docker.io/donkeyx/cluster-utils-api:2.5.5
+          # Image runs as uid 65532 (distroless nonroot). These match that default.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
           ports:
             - name: http
               containerPort: 8080
