@@ -704,6 +704,10 @@ Same auth model as `/a/env` is the right call for `/a/proxy`. If it’s reachabl
 - Set **`AUTH_TOKEN`** to something you control when automating; rotate if logs are widely readable  
 - `/a/proxy` is powerful: only point `url` at targets you intend; assume the response body may contain sensitive data from the peer  
 
+### Runtime image
+
+The published image is distroless static, digest-pinned, and runs as uid `65532` (non-root). There is no shell in the container — use the pair [cluster-utils](https://github.com/donkeyx/cluster-utils) image when you need to exec in and poke around. HTTPS still works: CA certificates are in the distroless static base. The binary remains on `PATH` as `cu-api`, `node`, and `npm` for charts that override the command.
+
 ---
 
 ## Run on Kubernetes
