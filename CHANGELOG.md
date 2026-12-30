@@ -7,7 +7,21 @@ version so later tags do not reuse these notes.
 
 ## Unreleased
 
-Security and maintenance release after v2.5.5.
+### Breaking changes
+
+Users must act on the following before rolling this image:
+
+- **Image moved from `debian:stable-slim` to distroless.** The published
+  image has **no shell**. `kubectl exec … -- sh` into this container fails.
+  Use an ephemeral debug container or the pair
+  [cluster-utils](https://github.com/donkeyx/cluster-utils) image.
+- **Runs as UID 65532.** The process is uid/gid **65532**, not root.
+  Match volume ownership (and any writable mounts) to that uid.
+- **Sample manifest sets `readOnlyRootFilesystem`.** The sample Kubernetes
+  manifest now sets `readOnlyRootFilesystem: true`. Workloads that copy it
+  run with a read-only root filesystem.
+- **Gin 1.13 adds a 10s `ReadHeaderTimeout`.** `Engine.Run` closes clients
+  that stall before finishing request headers.
 
 ### Image
 
@@ -35,14 +49,4 @@ Security and maintenance release after v2.5.5.
 
 - Go modules updated to current releases, including Gin **1.13.0**.
 - Go toolchain remains **1.27.5** (latest stable at the time of the bump).
-
-### Compatibility
-
-- The published image has **no shell**. `kubectl exec … -- sh` into this
-  container fails; use the pair cluster-utils image for a shell.
-- The container runs as **uid 65532**. Workloads that assumed root, or that
-  mount root-owned writable paths, must match that uid. The app does not
-  write to disk.
-- Gin 1.13 makes `Engine.Run` apply a **10s `ReadHeaderTimeout`**. Clients
-  that stall before finishing request headers are closed.
 - `/echo` (`r.Any`) now also accepts HTTP **QUERY**.
