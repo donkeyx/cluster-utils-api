@@ -1,0 +1,51 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":dependencyDashboard",
+    ":separateMajorReleases",
+    ":pinDigests"
+  ],
+  "automerge": false,
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "labels": ["dependencies"],
+  "enabledManagers": ["gomod", "dockerfile", "github-actions"],
+  "postUpdateOptions": ["gomodTidy"],
+  "packageRules": [
+    {
+      "description": "One pull request per updated dependency.",
+      "matchPackageNames": ["*"],
+      "groupName": null
+    },
+    {
+      "description": "Bump the go directive when a newer stable toolchain is released.",
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["go"],
+      "matchDepTypes": ["golang"],
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "Keep Go module updates labelled with the existing go label.",
+      "matchManagers": ["gomod"],
+      "labels": ["dependencies", "go"]
+    },
+    {
+      "description": "Majors stay separate and labelled for explicit review.",
+      "matchUpdateTypes": ["major"],
+      "labels": ["dependencies", "major"],
+      "automerge": false
+    },
+    {
+      "description": "Pin Docker base images by digest.",
+      "matchManagers": ["dockerfile"],
+      "pinDigests": true
+    },
+    {
+      "description": "Pin GitHub Actions by digest/SHA.",
+      "matchManagers": ["github-actions"],
+      "pinDigests": true
+    }
+  ]
+}
