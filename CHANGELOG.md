@@ -5,7 +5,7 @@ the matching version section when present, otherwise the Unreleased section,
 and always append generated notes. After tagging, rename Unreleased to that
 version so later tags do not reuse these notes.
 
-## Unreleased
+## v3.0.0 - 2026-12-31
 
 ### Breaking changes
 
