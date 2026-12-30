@@ -42,6 +42,7 @@ jobs:
           sections = re.split(r"(?m)^## ", text)
           chosen = ""
           unreleased = ""
+          has_version_section = False
           for part in sections[1:]:
               title, _, body = part.partition("\n")
               title_s = title.strip()
@@ -49,10 +50,14 @@ jobs:
               if title_s.lower().startswith("unreleased"):
                   unreleased = body_s
                   continue
+              if re.search(r"v?\d+\.\d+\.\d+", title_s):
+                  has_version_section = True
               if re.search(rf"(^|\[|v){re.escape(ver)}(\]|$|\s)", title_s):
                   chosen = body_s
                   break
-          notes = chosen or unreleased
+          # First tag after this lands can use Unreleased. Once a version
+          # heading exists, unmatched tags fall back to generated notes.
+          notes = chosen or ("" if has_version_section else unreleased)
           out = pathlib.Path(os.environ["GITHUB_OUTPUT"])
           with out.open("a") as fh:
               fh.write("body<<CHANGELOG_NOTES\n")

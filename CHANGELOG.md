@@ -2,7 +2,8 @@
 
 All notable changes to this project are documented here. GitHub Releases use
 the matching version section when present, otherwise the Unreleased section,
-and always append generated notes.
+and always append generated notes. After tagging, rename Unreleased to that
+version so later tags do not reuse these notes.
 
 ## Unreleased
 
