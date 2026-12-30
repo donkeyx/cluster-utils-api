@@ -30,11 +30,45 @@ jobs:
       - name: Build release binaries
         run: make build-all
 
+      - name: Select changelog notes
+        id: notes
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          ver = tag[1:] if tag.startswith("v") else tag
+          text = pathlib.Path("CHANGELOG.md").read_text()
+          sections = re.split(r"(?m)^## ", text)
+          chosen = ""
+          unreleased = ""
+          for part in sections[1:]:
+              title, _, body = part.partition("\n")
+              title_s = title.strip()
+              body_s = body.strip()
+              if title_s.lower().startswith("unreleased"):
+                  unreleased = body_s
+                  continue
+              if re.search(rf"(^|\[|v){re.escape(ver)}(\]|$|\s)", title_s):
+                  chosen = body_s
+                  break
+          notes = chosen or unreleased
+          out = pathlib.Path(os.environ["GITHUB_OUTPUT"])
+          with out.open("a") as fh:
+              fh.write("body<<CHANGELOG_NOTES\n")
+              fh.write(notes)
+              if notes:
+                  fh.write("\n")
+              fh.write("CHANGELOG_NOTES\n")
+          PY
+
       - name: Create GitHub release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           draft: false
           generate_release_notes: true
+          body: ${{ steps.notes.outputs.body }}
+
           files: |
             bin/cu-api.arm64
             bin/cu-api.darwin.amd64
