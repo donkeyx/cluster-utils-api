@@ -127,9 +127,11 @@ jobs:
 
       - name: Update DockerHub README
         if: vars.DOCKERHUB_USERNAME != ''
+        continue-on-error: true
         uses: peter-evans/dockerhub-description@19aa72802ae6730a0c3106ae5a7927a91d2177d4 # v5.0.1
         with:
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
           repository: ${{ env.DOCKERHUB_IMAGE }}
+          short-description: "Tiny distroless HTTP debug API for testing routing, headers and probes in Kubernetes."
           readme-filepath: ./README.md
