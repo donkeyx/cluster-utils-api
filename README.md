@@ -38,6 +38,16 @@ Default route dumps you into **swagger** so you can poke things from the browser
 
 | pair with: https://github.com/donkeyx/cluster-utils (shell / toolkit image)
 
+## cutting a release
+
+don't tag `vX.Y.Z` first.
+
+* tag `vX.Y.Z-rc.N`. that publishes a github pre-release and the rc image tags only. `latest` stays put
+* poke that rc
+* run the **Promote** workflow with `rc-tag=vX.Y.Z-rc.N`. it retags the same digest to the final tags and publishes the normal release. no rebuild
+
+plain `vX.Y.Z` still works if there isn't already an rc on that commit.
+
 ## Auth (how to get the token)
 
 Most routes are open on purpose (probes, ingress debug). Anything under **`/a/`** needs a bearer token:
