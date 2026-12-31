@@ -15,9 +15,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
-
-	swaggerFiles "github.com/swaggo/files"
-	ginSwagger "github.com/swaggo/gin-swagger"
 )
 
 // swaggerInfoMu guards docs.SwaggerInfo Host/Schemes/Description when serving the UI.
@@ -29,7 +26,7 @@ var (
 	swaggerBaseDescriptionOnce sync.Once
 )
 
-// darkCSS is injected into Swagger UI (gin-swagger has no first-class dark mode).
+// darkCSS is injected into Swagger UI (the stock UI has no first-class dark mode).
 //
 //go:embed swagger-dark.css
 var darkCSS []byte
@@ -81,12 +78,7 @@ func SetupRouter(logger *zap.Logger, st string, r *gin.Engine) {
 }
 
 func swaggerHandler() gin.HandlerFunc {
-	handler := ginSwagger.WrapHandler(
-		swaggerFiles.Handler,
-		ginSwagger.PersistAuthorization(true),
-		ginSwagger.DefaultModelsExpandDepth(-1),
-		ginSwagger.DocExpansion("list"),
-	)
+	handler := swaggerUI()
 
 	return func(c *gin.Context) {
 		// Serve our dark stylesheet (relative to /api-docs/)

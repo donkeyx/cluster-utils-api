@@ -45,8 +45,7 @@ update:
 	go get github.com/gin-gonic/gin@latest
 	go get github.com/prometheus/client_golang@latest
 	go get github.com/stretchr/testify@latest
-	go get github.com/swaggo/files@latest
-	go get github.com/swaggo/gin-swagger@latest
+	go get github.com/swaggo/files/v2@latest
 	go get github.com/swaggo/swag@latest
 	go get go.uber.org/zap@latest
 	go get go.opentelemetry.io/otel@latest
