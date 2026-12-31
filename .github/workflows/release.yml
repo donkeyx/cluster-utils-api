@@ -2,7 +2,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*.*.*"]
+    tags: ["v*"]
 
 concurrency:
   group: release-${{ github.ref }}
@@ -14,17 +14,9 @@ jobs:
   release:
     permissions:
       contents: write
-    uses: donkeyx/.github/.github/workflows/release.yml@6f6f03cd2b025c68d57a67a1eebc7095222b7db0 # 6f6f03c
+      id-token: write
+      attestations: write
+    uses: donkeyx/.github/.github/workflows/release.yml@dd7f64de3453bbf314ca0987089bdef0b0c69154 # dd7f64d
     with:
       changelog: CHANGELOG.md
-      setup-go: true
-      cache: true
       environment: deployment
-      build-command: make build-all
-      files: |
-        bin/cu-api.arm64
-        bin/cu-api.darwin.amd64
-        bin/cu-api.darwin.arm64
-        bin/cu-api.linux.amd64
-        bin/cu-api.linux.arm64
-        bin/cu-api.windows.amd64
