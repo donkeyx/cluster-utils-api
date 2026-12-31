@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -206,12 +207,21 @@ func doProxy(c *gin.Context, req ProxyRequest) {
 
 	client := &http.Client{
 		Timeout:   time.Duration(timeout * float64(time.Second)),
-		Transport: otelhttp.NewTransport(http.DefaultTransport),
+		Transport: otelhttp.NewTransport(newProxyTransport()),
 	}
 	start := time.Now()
 	resp, err := client.Do(outReq)
 	elapsed := time.Since(start)
 	if err != nil {
+		if errors.Is(err, errMetadataBlocked) {
+			c.JSON(http.StatusForbidden, gin.H{
+				"error":      "proxy target is a cloud metadata or link-local address, blocked by default; set PROXY_ALLOW_METADATA=true to allow it",
+				"url":        req.URL,
+				"method":     method,
+				"durationMs": elapsed.Milliseconds(),
+			})
+			return
+		}
 		c.JSON(http.StatusBadGateway, gin.H{
 			"error":          err.Error(),
 			"url":            req.URL,
