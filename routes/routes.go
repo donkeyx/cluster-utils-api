@@ -21,6 +21,12 @@ import (
 //go:embed swagger-dark.css
 var darkCSS []byte
 
+//go:embed swagger-flair.css
+var flairCSS []byte
+
+//go:embed swagger-flair.js
+var flairJS []byte
+
 var (
 	openAPIMu           sync.Mutex
 	openAPIBaseDesc     string
@@ -205,19 +211,37 @@ func swaggerHandler(api huma.API) http.HandlerFunc {
 			_, _ = w.Write(darkCSS)
 			return
 		}
+		if path == "swagger-flair.css" || strings.HasSuffix(path, "swagger-flair.css") {
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(flairCSS)
+			return
+		}
+		if path == "swagger-flair.js" || strings.HasSuffix(path, "swagger-flair.js") {
+			w.Header().Set("Content-Type", "application/javascript")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(flairJS)
+			return
+		}
 
 		light := strings.EqualFold(r.URL.Query().Get("theme"), "light")
 		applySwaggerTarget(api, r)
 		openAPIMu.Lock()
 		defer openAPIMu.Unlock()
 
-		if !light && isSwaggerIndex(path) {
+		if isSwaggerIndex(path) {
 			buf := &bytes.Buffer{}
 			rec := &captureWriter{ResponseWriter: w, body: buf, status: http.StatusOK}
 			ui(rec, r)
 			html := buf.String()
-			inject := `<link rel="stylesheet" type="text/css" href="./swagger-dark.css">` +
-				`<meta name="color-scheme" content="dark">`
+			inject := `<link rel="stylesheet" type="text/css" href="./swagger-flair.css">` +
+				`<script src="./swagger-flair.js"></script>`
+			if !light {
+				inject = `<link rel="stylesheet" type="text/css" href="./swagger-dark.css">` +
+					`<meta name="color-scheme" content="dark">` + inject
+			} else {
+				inject = `<meta name="color-scheme" content="light">` + inject
+			}
 			if strings.Contains(html, "</head>") {
 				html = strings.Replace(html, "</head>", inject+"</head>", 1)
 			} else {

@@ -33,6 +33,8 @@ func TestSwaggerUIRoutes(t *testing.T) {
 		require.Contains(t, body, "./swagger-initializer.js")
 		require.Contains(t, body, "./swagger-dark.css")
 		require.Contains(t, body, `content="dark"`)
+		require.Contains(t, body, "./swagger-flair.css")
+		require.Contains(t, body, "./swagger-flair.js")
 	})
 
 	t.Run("index.html light", func(t *testing.T) {
@@ -41,6 +43,7 @@ func TestSwaggerUIRoutes(t *testing.T) {
 		r.ServeHTTP(w, req)
 		require.Equal(t, http.StatusOK, w.Code)
 		require.NotContains(t, w.Body.String(), "./swagger-dark.css")
+		require.Contains(t, w.Body.String(), "./swagger-flair.css")
 	})
 
 	assets := []struct {
@@ -52,6 +55,8 @@ func TestSwaggerUIRoutes(t *testing.T) {
 		{"/api-docs/swagger-ui-standalone-preset.js", "application/javascript"},
 		{"/api-docs/swagger-initializer.js", "application/javascript"},
 		{"/api-docs/swagger-dark.css", "text/css"},
+		{"/api-docs/swagger-flair.css", "text/css"},
+		{"/api-docs/swagger-flair.js", "application/javascript"},
 	}
 	for _, tc := range assets {
 		t.Run(tc.path, func(t *testing.T) {
