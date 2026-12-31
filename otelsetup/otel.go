@@ -48,12 +48,12 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.37.0"
 	"go.opentelemetry.io/otel/trace"
-	"go.uber.org/zap"
+	"log/slog"
 )
 
 // Init sets the global TracerProvider + multi-format propagators for mesh interop.
 // Returns a shutdown func (flush spans). Safe when tracing is disabled (noop).
-func Init(ctx context.Context, serviceName, serviceVersion string, log *zap.Logger) (shutdown func(context.Context) error, err error) {
+func Init(ctx context.Context, serviceName, serviceVersion string, log *slog.Logger) (shutdown func(context.Context) error, err error) {
 	if serviceName == "" {
 		serviceName = "cluster-utils-api"
 	}
@@ -105,12 +105,12 @@ func Init(ctx context.Context, serviceName, serviceVersion string, log *zap.Logg
 	otel.SetTracerProvider(tp)
 
 	log.Info("otel traces enabled (OTLP push — not scrape)",
-		zap.String("service", cfg.ServiceName),
-		zap.String("version", cfg.ServiceVersion),
-		zap.String("protocol", cfg.Protocol),
-		zap.String("endpoint", cfg.Endpoint),
-		zap.Float64("sample_ratio", cfg.SampleRatio),
-		zap.Strings("propagators", cfg.Propagators),
+		"service", cfg.ServiceName,
+		"version", cfg.ServiceVersion,
+		"protocol", cfg.Protocol,
+		"endpoint", cfg.Endpoint,
+		"sample_ratio", cfg.SampleRatio,
+		"propagators", cfg.Propagators,
 	)
 
 	return tp.Shutdown, nil
@@ -155,23 +155,23 @@ func effectiveConfig(serviceName, serviceVersion string) Config {
 	return cfg
 }
 
-func logConfig(log *zap.Logger, cfg Config) {
+func logConfig(log *slog.Logger, cfg Config) {
 	// One greppable block so "what did it start with?" is obvious in pod logs.
 	log.Info("otel config (effective)",
-		zap.Bool("enabled", cfg.Enabled),
-		zap.String("disabled_reason", cfg.DisabledReason),
-		zap.String("OTEL_SERVICE_NAME", cfg.ServiceName),
-		zap.String("service_version", cfg.ServiceVersion),
-		zap.String("OTEL_EXPORTER_OTLP_ENDPOINT", envOr("(unset)", "OTEL_EXPORTER_OTLP_ENDPOINT")),
-		zap.String("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", envOr("(unset)", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")),
-		zap.String("OTEL_EXPORTER_OTLP_PROTOCOL", cfg.Protocol+" (default http/protobuf if unset)"),
-		zap.String("OTEL_EXPORTER_OTLP_INSECURE", envOr("(unset)", "OTEL_EXPORTER_OTLP_INSECURE", "OTEL_EXPORTER_OTLP_TRACES_INSECURE")),
-		zap.String("OTEL_SDK_DISABLED", envOr("false", "OTEL_SDK_DISABLED")),
-		zap.String("OTEL_TRACES_EXPORTER", envOr("(auto)", "OTEL_TRACES_EXPORTER")),
-		zap.Float64("OTEL_TRACE_SAMPLE_RATIO", cfg.SampleRatio),
-		zap.Bool("OTEL_TRACE_PROBES", cfg.TraceProbes),
-		zap.Strings("propagators", cfg.Propagators),
-		zap.String("mesh_headers", "traceparent, x-b3-*, uber-trace-id, x-request-id (attr)"),
+		"enabled", cfg.Enabled,
+		"disabled_reason", cfg.DisabledReason,
+		"OTEL_SERVICE_NAME", cfg.ServiceName,
+		"service_version", cfg.ServiceVersion,
+		"OTEL_EXPORTER_OTLP_ENDPOINT", envOr("(unset)", "OTEL_EXPORTER_OTLP_ENDPOINT"),
+		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", envOr("(unset)", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"),
+		"OTEL_EXPORTER_OTLP_PROTOCOL", cfg.Protocol+" (default http/protobuf if unset)",
+		"OTEL_EXPORTER_OTLP_INSECURE", envOr("(unset)", "OTEL_EXPORTER_OTLP_INSECURE", "OTEL_EXPORTER_OTLP_TRACES_INSECURE"),
+		"OTEL_SDK_DISABLED", envOr("false", "OTEL_SDK_DISABLED"),
+		"OTEL_TRACES_EXPORTER", envOr("(auto)", "OTEL_TRACES_EXPORTER"),
+		"OTEL_TRACE_SAMPLE_RATIO", cfg.SampleRatio,
+		"OTEL_TRACE_PROBES", cfg.TraceProbes,
+		"propagators", cfg.Propagators,
+		"mesh_headers", "traceparent, x-b3-*, uber-trace-id, x-request-id (attr)",
 	)
 }
 

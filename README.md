@@ -526,7 +526,9 @@ curl -sS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | path | notes |
 |------|--------|
 | `GET /` | redirect to swagger |
-| `GET /api-docs/*` | swagger ui |
+| `GET /api-docs/*` | swagger ui (embedded, points at `/openapi.json`) |
+| `GET /openapi.json` | OpenAPI 3.1 spec |
+| `GET /openapi-3.0.json` | OpenAPI 3.0 spec |
 | `GET /help` | json list of routes |
 | `GET /version` | version + git hash + hostname |
 | `GET /startupz` `/startup` | startup probe (latch) |
@@ -563,7 +565,7 @@ Two different pipelines — don't mix them up:
 |--------|----------------------|---------------------|--------------|
 | **Metrics** | **Scrape** (pull) | `GET /metrics` Prometheus/OpenMetrics | Alloy `prometheus.scrape` → Mimir/Prometheus |
 | **Traces** | **Push** | **OTLP** http/protobuf (default) or grpc | Alloy OTLP receiver → **Tempo** |
-| **Logs** | stdout JSON (zap) | not OTLP yet | Alloy/loki.source.kubernetes → Loki |
+| **Logs** | stdout JSON (slog) | not OTLP yet | Alloy/loki.source.kubernetes → Loki |
 
 Traces are **not** scraped. The app **exports** spans to a collector. Grafana Alloy is the usual middle hop: receive OTLP → forward to Tempo.
 
@@ -625,7 +627,7 @@ env:
 
 What gets instrumented:
 
-- **Inbound HTTP** — Gin (`otelgin`) + mesh header attributes  
+- **Inbound HTTP** — `otelhttp` + mesh header attributes  
 - **Outbound `/a/proxy`** — `otelhttp` client span + header inject east-west  
 - **Response** `X-Trace-Id` (OTEL) and `X-Request-Id` (if the mesh/client sent one)
 

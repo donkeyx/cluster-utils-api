@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -8,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/gin-gonic/gin"
 )
 
 // Build info injected from main (ldflags).
@@ -28,14 +27,8 @@ func SetBuildInfo(version, gitHash string) {
 	}
 }
 
-// @Summary Help
-// @Description Quick map of useful routes
-// @ID help
-// @Produce json
-// @Success 200 {object} map[string]string
-// @Router /help [get]
-func HelpHandler(c *gin.Context) {
-	c.JSON(http.StatusOK, map[string]string{
+func HelpHandler(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{
 		"/":                       "redirect to swagger docs",
 		"/api-docs/*":             "swagger ui",
 		"/help":                   "GET this list",
@@ -56,133 +49,75 @@ func HelpHandler(c *gin.Context) {
 	})
 }
 
-// @Summary Version / build info
-// @Description What binary is running in this env
-// @ID version
-// @Produce json
-// @Success 200 {object} map[string]string
-// @Router /version [get]
-func VersionHandler(c *gin.Context) {
+func VersionHandler(w http.ResponseWriter, r *http.Request) {
 	hostname, _ := os.Hostname()
-	c.JSON(http.StatusOK, gin.H{
+	writeJSON(w, http.StatusOK, map[string]string{
 		"version":  AppVersion,
 		"gitHash":  AppGitHash,
 		"hostname": hostname,
 	})
 }
 
-// @Summary Get ping
-// @Description Simple alive check (not a kube probe — use /livez for that)
-// @ID ping
-// @Produce plain
-// @Success 200 {string} string "PONG"
-// @Router /ping [get]
-func PingHandler(c *gin.Context) {
-	c.String(http.StatusOK, "PONG")
+func PingHandler(w http.ResponseWriter, r *http.Request) {
+	writeText(w, http.StatusOK, "PONG")
 }
 
-// @Summary Get headers
-// @Description Headers as seen by the app (handy behind ingress/ALB)
-// @ID headers
-// @Produce json
-// @Success 200 {object} map[string]string
-// @Router /headers [get]
-func HeadersHandler(c *gin.Context) {
+func HeadersHandler(w http.ResponseWriter, r *http.Request) {
 	headers := make(map[string]string)
-	for key, values := range c.Request.Header {
+	for key, values := range r.Header {
 		headers[key] = values[0]
 	}
-	c.JSON(http.StatusOK, headers)
+	writeJSON(w, http.StatusOK, headers)
 }
 
-// @Summary Get environment variables
-// @Description Env dump so you can check secrets/configmaps/task params actually landed. Behind auth under /a/. Use the Authorize button (value: Bearer &lt;token&gt;) — do not leave a separate Authorization param empty.
-// @ID env
-// @Produce json
-// @Security BearerAuth
-// @Success 200 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Router /a/env [get]
-func EnvHandler(c *gin.Context) {
-	c.JSON(http.StatusOK, GetEnvironmentVariables())
+func EnvHandler(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, GetEnvironmentVariables())
 }
 
-// @Summary Debug
-// @Description Hostname, client ip, headers, uri — good for routing tests
-// @ID debug
-// @Produce json
-// @Success 200 {object} map[string]interface{}
-// @Router /debug [get]
-func DebugHandler(c *gin.Context) {
+func DebugHandler(w http.ResponseWriter, r *http.Request) {
 	hostname, _ := os.Hostname()
-	c.JSON(http.StatusOK, gin.H{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"Hostname":   hostname,
-		"SourceIP":   getClientIP(c.Request),
-		"UserAgent":  c.Request.Header.Get("User-Agent"),
-		"Headers":    c.Request.Header,
-		"RequestURI": c.Request.RequestURI,
-		"Method":     c.Request.Method,
+		"SourceIP":   getClientIP(r),
+		"UserAgent":  r.Header.Get("User-Agent"),
+		"Headers":    r.Header,
+		"RequestURI": r.RequestURI,
+		"Method":     r.Method,
 	})
 }
 
-// @Summary Fixed status code
-// @Description Respond with whatever http status you pass (100-599). Try 418 (teapot), 503, or 502 for ingress/retry tests.
-// @ID status
-// @Produce plain
-// @Param code path int true "HTTP status code" default(418) example(418)
-// @Success 200 {string} string "status body"
-// @Router /status/{code} [get]
-func StatusHandler(c *gin.Context) {
-	code, err := strconv.Atoi(c.Param("code"))
+func StatusHandler(w http.ResponseWriter, r *http.Request) {
+	code, err := strconv.Atoi(r.PathValue("code"))
 	if err != nil || code < 100 || code > 599 {
-		c.String(http.StatusBadRequest, "code must be an int between 100 and 599")
+		writeText(w, http.StatusBadRequest, "code must be an int between 100 and 599")
 		return
 	}
-	c.String(code, "status=%d", code)
+	writeText(w, code, fmt.Sprintf("status=%d", code))
 }
 
-// @Summary Delay then OK
-// @Description Sleep N seconds then return 200. Cap is MAX_DELAY_SECONDS env (default 120, hard max 600). Try 2 for a slow upstream demo; use probe delaySeconds to trip kube timeoutSeconds.
-// @ID delay
-// @Produce plain
-// @Param seconds path number true "seconds to sleep" default(2) example(2)
-// @Success 200 {string} string "delayed"
-// @Router /delay/{seconds} [get]
-func DelayHandler(c *gin.Context) {
-	raw := c.Param("seconds")
+func DelayHandler(w http.ResponseWriter, r *http.Request) {
+	raw := r.PathValue("seconds")
 	secs, err := strconv.ParseFloat(raw, 64)
 	if err != nil || secs < 0 {
-		c.String(http.StatusBadRequest, "seconds must be a number >= 0")
+		writeText(w, http.StatusBadRequest, "seconds must be a number >= 0")
 		return
 	}
 	requested := secs
 	secs = clampDelay(secs)
 	time.Sleep(time.Duration(secs * float64(time.Second)))
-	c.String(http.StatusOK, "delayed=%.3fs requested=%.3fs max=%.0fs", secs, requested, maxDelaySeconds())
+	writeText(w, http.StatusOK, fmt.Sprintf("delayed=%.3fs requested=%.3fs max=%.0fs", secs, requested, maxDelaySeconds()))
 }
 
-// @Summary Echo request
-// @Description Bounce method, path, query, headers and body back as json. Try POST with any body and custom headers (e.g. X-Request-Id) to see what arrived.
-// @ID echo
-// @Accept plain
-// @Produce json
-// @Param body body string false "optional body to echo" default({"hello":"from-swagger"}) example({"hello":"from-swagger"})
-// @Success 200 {object} map[string]interface{}
-// @Router /echo [get]
-// @Router /echo [post]
-// @Router /echo [put]
-// @Router /echo [patch]
-// @Router /echo [delete]
-func EchoHandler(c *gin.Context) {
-	body, _ := io.ReadAll(io.LimitReader(c.Request.Body, 1<<20)) // 1MB cap
-	headers := make(map[string][]string, len(c.Request.Header))
-	for k, v := range c.Request.Header {
+func EchoHandler(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20)) // 1MB cap
+	headers := make(map[string][]string, len(r.Header))
+	for k, v := range r.Header {
 		headers[k] = v
 	}
-	c.JSON(http.StatusOK, gin.H{
-		"method":  c.Request.Method,
-		"path":    c.Request.URL.Path,
-		"query":   c.Request.URL.Query(),
+	writeJSON(w, http.StatusOK, map[string]any{
+		"method":  r.Method,
+		"path":    r.URL.Path,
+		"query":   r.URL.Query(),
 		"headers": headers,
 		"body":    string(body),
 	})

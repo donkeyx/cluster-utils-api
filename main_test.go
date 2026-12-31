@@ -3,31 +3,24 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/donkeyx/cluster-utils-api/handlers"
-	"github.com/donkeyx/cluster-utils-api/routes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
+	"github.com/donkeyx/cluster-utils-api/handlers"
+	"github.com/donkeyx/cluster-utils-api/routes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func setupTestRouter(token string) *gin.Engine {
-	gin.SetMode(gin.TestMode)
+func setupTestRouter(token string) http.Handler {
 	handlers.SetBuildInfo("test-ver", "abc123")
 	handlers.InitProbesFromEnv()
-	// reset to known defaults for tests (env may not be set)
 	resetProbesForTest()
-	r := gin.New()
-	// same order as main (otel no-op without endpoint)
-	r.Use(handlers.MetricsMiddleware())
-	logger := setupLogger()
-	routes.SetupRouter(logger, token, r)
-	return r
+	return routes.Handler(slog.New(slog.DiscardHandler), token, "test-ver")
 }
 
 func resetProbesForTest() {
@@ -38,14 +31,12 @@ func resetProbesForTest() {
 		Startup:           &handlers.ProbeConfig{Mode: "ok", DelaySeconds: 0, BootDelaySeconds: 0},
 		ResetStartupLatch: &ok,
 	})
-	// use handler internals via HTTP would need router; call Put via package by spinning mini router
-	// simpler: hit control after router exists — for setup, use PUT through a throwaway engine
-	r := gin.New()
-	r.PUT("/p", handlers.PutProbesHandler)
-	req := httptest.NewRequest(http.MethodPut, "/p", bytes.NewReader(body))
+	h := routes.Handler(slog.New(slog.DiscardHandler), "tok", "test-ver")
+	req := httptest.NewRequest(http.MethodPut, "/a/control/probes", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer tok")
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
-	r.ServeHTTP(rr, req)
+	h.ServeHTTP(rr, req)
 }
 
 func TestHealthEndpoint(t *testing.T) {
@@ -110,7 +101,6 @@ func TestReadyFlapEvery(t *testing.T) {
 	token := "tok"
 	r := setupTestRouter(token)
 
-	// every 2nd request fails
 	body := `{"ready":{"mode":"flap","delaySeconds":0,"flapEvery":2}}`
 	req := httptest.NewRequest(http.MethodPut, "/a/control/probes", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -119,7 +109,6 @@ func TestReadyFlapEvery(t *testing.T) {
 	r.ServeHTTP(rr, req)
 	require.Equal(t, http.StatusOK, rr.Code)
 
-	// hit 1 ok, hit 2 fail, hit 3 ok, hit 4 fail
 	codes := make([]int, 0, 4)
 	for i := 0; i < 4; i++ {
 		reqN := httptest.NewRequest(http.MethodGet, "/readyz", nil)
@@ -134,7 +123,6 @@ func TestStartupLatchAndBootDelay(t *testing.T) {
 	token := "tok"
 	r := setupTestRouter(token)
 
-	// set boot delay into the future
 	body := `{"startup":{"mode":"ok","delaySeconds":0,"bootDelaySeconds":2},"resetStartupLatch":true}`
 	req := httptest.NewRequest(http.MethodPut, "/a/control/probes", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -143,7 +131,6 @@ func TestStartupLatchAndBootDelay(t *testing.T) {
 	r.ServeHTTP(rr, req)
 	require.Equal(t, http.StatusOK, rr.Code)
 
-	// still starting
 	req2 := httptest.NewRequest(http.MethodGet, "/startupz", nil)
 	rr2 := httptest.NewRecorder()
 	r.ServeHTTP(rr2, req2)
@@ -152,14 +139,12 @@ func TestStartupLatchAndBootDelay(t *testing.T) {
 
 	time.Sleep(2100 * time.Millisecond)
 
-	// first success latches
 	req3 := httptest.NewRequest(http.MethodGet, "/startup", nil)
 	rr3 := httptest.NewRecorder()
 	r.ServeHTTP(rr3, req3)
 	assert.Equal(t, http.StatusOK, rr3.Code)
 	assert.Equal(t, "started", rr3.Body.String())
 
-	// sticky after latch even if we can't easily re-apply boot without reset
 	req4 := httptest.NewRequest(http.MethodGet, "/startupz", nil)
 	rr4 := httptest.NewRecorder()
 	r.ServeHTTP(rr4, req4)
@@ -193,6 +178,7 @@ func TestGetProbesAuth(t *testing.T) {
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	assert.Equal(t, http.StatusUnauthorized, rr.Code)
+	assert.JSONEq(t, `{"error":"Unauthorized"}`, rr.Body.String())
 
 	req2 := httptest.NewRequest(http.MethodGet, "/a/control/probes", nil)
 	req2.Header.Set("Authorization", "Bearer "+token)
@@ -293,6 +279,7 @@ func TestMetrics(t *testing.T) {
 	assert.Contains(t, body, "http_requests_total")
 	assert.Contains(t, body, "http_request_duration_seconds")
 	assert.Contains(t, body, "go_goroutines")
+	assert.Contains(t, body, `path="/ping"`)
 }
 
 func TestProxyRequiresAuth(t *testing.T) {
@@ -305,14 +292,10 @@ func TestProxyRequiresAuth(t *testing.T) {
 
 func TestProxyHopToSelf(t *testing.T) {
 	token := "tok"
-	gin.SetMode(gin.TestMode)
 	handlers.SetBuildInfo("test-ver", "abc123")
 	handlers.InitProbesFromEnv()
 	resetProbesForTest()
-	r := gin.New()
-	r.Use(handlers.MetricsMiddleware())
-	logger := setupLogger()
-	routes.SetupRouter(logger, token, r)
+	r := routes.Handler(slog.New(slog.DiscardHandler), token, "test-ver")
 
 	srv := httptest.NewServer(r)
 	defer srv.Close()
@@ -333,7 +316,6 @@ func TestProxyHopToSelf(t *testing.T) {
 	assert.Contains(t, wrap, "response")
 	assert.Contains(t, wrap, "meta")
 
-	// wrap includes upstream headers map
 	respObj := wrap["response"].(map[string]interface{})
 	assert.Contains(t, respObj, "headers")
 	assert.Contains(t, respObj, "status")
@@ -342,8 +324,6 @@ func TestProxyHopToSelf(t *testing.T) {
 	body := respObj["body"].(string)
 	assert.Contains(t, body, "X-Trace-Demo")
 	assert.Contains(t, body, "east-west-1")
-
-	// our bearer for this api should NOT be auto-forwarded east-west
 	assert.NotContains(t, body, "Bearer "+token)
 }
 

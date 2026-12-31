@@ -2,64 +2,95 @@ package middleware
 
 import (
 	"crypto/subtle"
+	"encoding/json"
+	"log/slog"
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/trace"
-	"go.uber.org/zap"
 )
 
-func LoggerMiddleware(logger *zap.Logger) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		start := time.Now()
-
-		// Process the request
-		c.Next()
-
-		// Process the request
-		latency := time.Since(start)
-
-		fields := []zap.Field{
-			zap.String("method", c.Request.Method),
-			zap.String("path", c.Request.URL.Path),
-			zap.String("ip", c.ClientIP()),
-			zap.String("user_agent", c.Request.UserAgent()),
-			zap.Int("status", c.Writer.Status()),
-			zap.Duration("latency", latency),
-		}
-		// join mesh access logs ↔ Tempo
-		if rid := c.Writer.Header().Get("X-Request-Id"); rid != "" {
-			fields = append(fields, zap.String("request_id", rid))
-		} else if rid := c.GetHeader("X-Request-Id"); rid != "" {
-			fields = append(fields, zap.String("request_id", rid))
-		}
-		if sc := trace.SpanFromContext(c.Request.Context()).SpanContext(); sc.IsValid() {
-			fields = append(fields,
-				zap.String("trace_id", sc.TraceID().String()),
-				zap.String("span_id", sc.SpanID().String()),
-			)
-		}
-
-		logger.Info("Request", fields...)
-	}
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
 }
 
-func AuthMiddleware(logger *zap.Logger, st string) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		// Retrieve the logger from the Gin context
-		authHeader := c.GetHeader("Authorization")
+func (w *statusRecorder) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
 
-		if subtle.ConstantTimeCompare([]byte(authHeader), []byte("Bearer "+st)) != 1 {
-			// Log unauthorized request
-			logger.Info("Unauthorized request")
+func (w *statusRecorder) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
 
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
-			c.Abort()
+func LoggerMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+
+		attrs := []any{
+			"method", r.Method,
+			"path", r.URL.Path,
+			"ip", clientIP(r),
+			"user_agent", r.UserAgent(),
+			"status", rec.status,
+			"latency", time.Since(start),
+		}
+		if rid := rec.Header().Get("X-Request-Id"); rid != "" {
+			attrs = append(attrs, "request_id", rid)
+		} else if rid := r.Header.Get("X-Request-Id"); rid != "" {
+			attrs = append(attrs, "request_id", rid)
+		}
+		if sc := trace.SpanFromContext(r.Context()).SpanContext(); sc.IsValid() {
+			attrs = append(attrs, "trace_id", sc.TraceID().String(), "span_id", sc.SpanID().String())
+		}
+		logger.Info("Request", attrs...)
+	})
+}
+
+func AuthMiddleware(logger *slog.Logger, token string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/a/") {
+			next.ServeHTTP(w, r)
 			return
 		}
+		authHeader := r.Header.Get("Authorization")
+		if subtle.ConstantTimeCompare([]byte(authHeader), []byte("Bearer "+token)) != 1 {
+			logger.Info("Unauthorized request")
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "Unauthorized"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
 
-		// Continue with the next middleware or handler
-		c.Next()
+func RecoverMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				logger.Error("panic recovered", "panic", rec, "path", r.URL.Path)
+				http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func clientIP(r *http.Request) string {
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		return strings.TrimSpace(strings.Split(xff, ",")[0])
 	}
+	if ip, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return ip
+	}
+	return r.RemoteAddr
 }

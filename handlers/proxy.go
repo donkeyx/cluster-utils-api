@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -10,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
@@ -41,7 +41,7 @@ var sensitiveForwardHeaders = map[string]bool{
 type ProxyRequest struct {
 	// Absolute URL to call (demo: httpbin echoes method/headers back as JSON)
 	// example: https://httpbin.org/get
-	URL string `json:"url" example:"https://httpbin.org/get" binding:"required"`
+	URL string `json:"url" example:"https://httpbin.org/get"`
 	// HTTP method (default GET)
 	// example: GET
 	Method string `json:"method,omitempty" example:"GET"`
@@ -68,88 +68,72 @@ type ProxyRequest struct {
 	Raw bool `json:"raw,omitempty" example:"false"`
 }
 
-// @Summary Proxy GET hop (auth)
-// @Description Auth: top-right Authorize with "Bearer dev". Simple query-only hop (no body — browsers forbid GET+body). Default url hits httpbin so you see method/headers echoed. Prefer POST /a/proxy for full JSON control.
-// @ID proxyGet
-// @Security BearerAuth
-// @Produce json
-// @Param url query string false "absolute URL to fetch" default(https://httpbin.org/get) example(https://httpbin.org/get)
-// @Param method query string false "HTTP method for the outbound call" default(GET) example(GET)
-// @Param timeoutSeconds query number false "outbound timeout seconds" default(15) example(15)
-// @Success 200 {object} map[string]interface{}
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 502 {object} map[string]interface{}
-// @Router /a/proxy [get]
-func ProxyGetHandler(c *gin.Context) {
+func ProxyGetHandler(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
 	req := ProxyRequest{
-		URL:    c.Query("url"),
-		Method: c.DefaultQuery("method", http.MethodGet),
+		URL:    q.Get("url"),
+		Method: q.Get("method"),
 	}
-	if t := c.Query("timeoutSeconds"); t != "" {
+	if req.Method == "" {
+		req.Method = http.MethodGet
+	}
+	if t := q.Get("timeoutSeconds"); t != "" {
 		if f, err := strconv.ParseFloat(t, 64); err == nil {
 			req.TimeoutSeconds = f
 		}
 	}
-	if c.Query("forwardIncomingHeaders") == "0" || c.Query("forwardIncomingHeaders") == "false" {
+	if q.Get("forwardIncomingHeaders") == "0" || q.Get("forwardIncomingHeaders") == "false" {
 		f := false
 		req.ForwardIncomingHeaders = &f
 	}
-	if c.Query("forwardSensitiveHeaders") == "1" || c.Query("forwardSensitiveHeaders") == "true" {
+	if q.Get("forwardSensitiveHeaders") == "1" || q.Get("forwardSensitiveHeaders") == "true" {
 		req.ForwardSensitiveHeaders = true
 	}
-	if c.Query("raw") == "1" || c.Query("raw") == "true" {
+	if q.Get("raw") == "1" || q.Get("raw") == "true" {
 		req.Raw = true
 	}
 	// swagger default url if empty
 	if strings.TrimSpace(req.URL) == "" {
 		req.URL = "https://httpbin.org/get"
 	}
-	doProxy(c, req)
+	doProxy(w, r, req)
 }
 
-// @Summary Proxy POST hop (auth)
-// @Description Auth: top-right Authorize with "Bearer dev". Full JSON control — example body calls https://httpbin.org/get so the wrap shows upstream status/headers/body. North→south then east-west; SSRF if left unauthenticated.
-// @ID proxyPost
-// @Security BearerAuth
-// @Accept json
-// @Produce json
-// @Param body body ProxyRequest true "proxy request"
-// @Success 200 {object} map[string]interface{}
-// @Failure 400 {object} map[string]string
-// @Failure 401 {object} map[string]string
-// @Failure 502 {object} map[string]interface{}
-// @Router /a/proxy [post]
-func ProxyPostHandler(c *gin.Context) {
+func ProxyPostHandler(w http.ResponseWriter, r *http.Request) {
 	var req ProxyRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json: " + err.Error()})
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
 		return
 	}
-	doProxy(c, req)
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
+		return
+	}
+	doProxy(w, r, req)
 }
 
 // ProxyHandler kept for tests / any external refs — dispatches by method.
-func ProxyHandler(c *gin.Context) {
-	if c.Request.Method == http.MethodGet {
-		ProxyGetHandler(c)
+func ProxyHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		ProxyGetHandler(w, r)
 		return
 	}
-	ProxyPostHandler(c)
+	ProxyPostHandler(w, r)
 }
 
-func doProxy(c *gin.Context, req ProxyRequest) {
+func doProxy(w http.ResponseWriter, r *http.Request, req ProxyRequest) {
 	if strings.TrimSpace(req.URL) == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "url is required"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "url is required"})
 		return
 	}
 	u, err := url.Parse(req.URL)
 	if err != nil || u.Scheme == "" || u.Host == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "url must be absolute, e.g. https://httpbin.org/get or http://other-svc:8080/debug"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "url must be absolute, e.g. https://httpbin.org/get or http://other-svc:8080/debug"})
 		return
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "url scheme must be http or https"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "url scheme must be http or https"})
 		return
 	}
 
@@ -174,14 +158,14 @@ func doProxy(c *gin.Context, req ProxyRequest) {
 		bodyReader = strings.NewReader(req.Body)
 	}
 
-	outReq, err := http.NewRequestWithContext(c.Request.Context(), method, req.URL, bodyReader)
+	outReq, err := http.NewRequestWithContext(r.Context(), method, req.URL, bodyReader)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 
 	if forward {
-		for k, vals := range c.Request.Header {
+		for k, vals := range r.Header {
 			lk := strings.ToLower(k)
 			if skipForwardHeaders[lk] {
 				continue
@@ -214,7 +198,7 @@ func doProxy(c *gin.Context, req ProxyRequest) {
 	elapsed := time.Since(start)
 	if err != nil {
 		if errors.Is(err, errMetadataBlocked) {
-			c.JSON(http.StatusForbidden, gin.H{
+			writeJSON(w, http.StatusForbidden, map[string]any{
 				"error":      "proxy target is a cloud metadata or link-local address, blocked by default; set PROXY_ALLOW_METADATA=true to allow it",
 				"url":        req.URL,
 				"method":     method,
@@ -222,7 +206,7 @@ func doProxy(c *gin.Context, req ProxyRequest) {
 			})
 			return
 		}
-		c.JSON(http.StatusBadGateway, gin.H{
+		writeJSON(w, http.StatusBadGateway, map[string]any{
 			"error":          err.Error(),
 			"url":            req.URL,
 			"method":         method,
@@ -242,10 +226,15 @@ func doProxy(c *gin.Context, req ProxyRequest) {
 	if req.Raw {
 		for k, vals := range resp.Header {
 			for _, v := range vals {
-				c.Writer.Header().Add(k, v)
+				w.Header().Add(k, v)
 			}
 		}
-		c.Data(resp.StatusCode, resp.Header.Get("Content-Type"), respBody)
+		ct := resp.Header.Get("Content-Type")
+		if ct != "" {
+			w.Header().Set("Content-Type", ct)
+		}
+		w.WriteHeader(resp.StatusCode)
+		_, _ = w.Write(respBody)
 		return
 	}
 
@@ -254,25 +243,25 @@ func doProxy(c *gin.Context, req ProxyRequest) {
 		sentHeaders[k] = v
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"request": gin.H{
+	writeJSON(w, http.StatusOK, map[string]any{
+		"request": map[string]any{
 			"url":     req.URL,
 			"method":  method,
 			"headers": sentHeaders,
 			"body":    req.Body,
 		},
-		"response": gin.H{
+		"response": map[string]any{
 			"status":  resp.StatusCode,
 			"headers": respHeaders,
 			"body":    string(respBody),
 		},
-		"meta": gin.H{
+		"meta": map[string]any{
 			"durationMs":                elapsed.Milliseconds(),
 			"timeoutSeconds":            timeout,
 			"forwardIncomingHeaders":    forward,
 			"forwardSensitiveHeaders":   req.ForwardSensitiveHeaders,
 			"proxyHostname":             hostname,
-			"inboundClientIP":           getClientIP(c.Request),
+			"inboundClientIP":           getClientIP(r),
 			"responseBodyTruncatedAtMB": 2,
 		},
 	})

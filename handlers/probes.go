@@ -1,14 +1,14 @@
 package handlers
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/gin-gonic/gin"
 )
 
 // Probe modes — delaySeconds is orthogonal (applied before the status decision, except latched startup).
@@ -247,7 +247,7 @@ func (c ProbeConfig) flapPhase(startedAt time.Time, hitCount int) string {
 
 // applyProbe runs delay + status for live/ready (not startup).
 // name is "live" or "ready" for hit counters.
-func applyProbe(c *gin.Context, name, queryKey, okBody, failBody string) {
+func applyProbe(w http.ResponseWriter, r *http.Request, name, queryKey, okBody, failBody string) {
 	// one-shot query overrides first (no counter bump needed for pure override... still bump so flapEvery stays predictable)
 	probes.mu.Lock()
 	var cfg ProbeConfig
@@ -266,22 +266,22 @@ func applyProbe(c *gin.Context, name, queryKey, okBody, failBody string) {
 	probes.mu.Unlock()
 
 	// query overrides (curl only; kube never sends these)
-	if q := c.Query("ok"); q != "" {
+	if q := r.URL.Query().Get("ok"); q != "" {
 		sleepDelay(cfg.DelaySeconds)
 		if !isTruthy(q) {
-			c.String(http.StatusServiceUnavailable, failBody)
+			writeText(w, http.StatusServiceUnavailable, failBody)
 			return
 		}
-		c.String(http.StatusOK, okBody)
+		writeText(w, http.StatusOK, okBody)
 		return
 	}
-	if q := c.Query(queryKey); q != "" {
+	if q := r.URL.Query().Get(queryKey); q != "" {
 		sleepDelay(cfg.DelaySeconds)
 		if !isTruthy(q) {
-			c.String(http.StatusServiceUnavailable, failBody)
+			writeText(w, http.StatusServiceUnavailable, failBody)
 			return
 		}
-		c.String(http.StatusOK, okBody)
+		writeText(w, http.StatusOK, okBody)
 		return
 	}
 
@@ -293,10 +293,10 @@ func applyProbe(c *gin.Context, name, queryKey, okBody, failBody string) {
 	}
 
 	if fail {
-		c.String(http.StatusServiceUnavailable, failBody)
+		writeText(w, http.StatusServiceUnavailable, failBody)
 		return
 	}
-	c.String(http.StatusOK, okBody)
+	writeText(w, http.StatusOK, okBody)
 }
 
 func sleepDelay(seconds float64) {
@@ -315,12 +315,12 @@ func sleepDelay(seconds float64) {
 // @Success 200 {string} string "ok"
 // @Failure 503 {string} string "unhealthy"
 // @Router /livez [get]
-func LiveHandler(c *gin.Context) {
-	applyProbe(c, "live", "healthy", "ok", "unhealthy")
+func LiveHandler(w http.ResponseWriter, r *http.Request) {
+	applyProbe(w, r, "live", "healthy", "ok", "unhealthy")
 }
 
-func HealthHandler(c *gin.Context)  { LiveHandler(c) }
-func HealthzHandler(c *gin.Context) { LiveHandler(c) }
+func HealthHandler(w http.ResponseWriter, r *http.Request)  { LiveHandler(w, r) }
+func HealthzHandler(w http.ResponseWriter, r *http.Request) { LiveHandler(w, r) }
 
 // @Summary Readiness (readyz)
 // @Description Kube readiness. 200 = take traffic; 503 = leave Service endpoints. Modes: ok|fail|delay|flap. Alias: /ready
@@ -330,11 +330,11 @@ func HealthzHandler(c *gin.Context) { LiveHandler(c) }
 // @Success 200 {string} string "ready"
 // @Failure 503 {string} string "not ready"
 // @Router /readyz [get]
-func ReadyHandler(c *gin.Context) {
-	applyProbe(c, "ready", "ready", "ready", "not ready")
+func ReadyHandler(w http.ResponseWriter, r *http.Request) {
+	applyProbe(w, r, "ready", "ready", "ready", "not ready")
 }
 
-func ReadyzHandler(c *gin.Context) { ReadyHandler(c) }
+func ReadyzHandler(w http.ResponseWriter, r *http.Request) { ReadyHandler(w, r) }
 
 // @Summary Startup (startupz)
 // @Description Cold start latch: 503 until bootDelay, then sticky 200. mode=fail never latches. mode=flap oscillates until a success latches (or forever if you only hit fail phases — use flap carefully here).
@@ -343,7 +343,7 @@ func ReadyzHandler(c *gin.Context) { ReadyHandler(c) }
 // @Success 200 {string} string "started"
 // @Failure 503 {string} string "starting"
 // @Router /startupz [get]
-func StartupHandler(c *gin.Context) {
+func StartupHandler(w http.ResponseWriter, r *http.Request) {
 	probes.mu.Lock()
 	cfg := probes.startup.normalized()
 	latched := probes.startupLatched
@@ -364,29 +364,29 @@ func StartupHandler(c *gin.Context) {
 
 	if cfg.isHardFail() {
 		probes.startupLatched = false
-		c.String(http.StatusServiceUnavailable, "startup failed")
+		writeText(w, http.StatusServiceUnavailable, "startup failed")
 		return
 	}
 
 	if probes.startupLatched {
-		c.String(http.StatusOK, "started")
+		writeText(w, http.StatusOK, "started")
 		return
 	}
 
 	elapsed := time.Since(probes.startedAt).Seconds()
 	if cfg.BootDelaySeconds > 0 && elapsed < cfg.BootDelaySeconds {
-		c.String(http.StatusServiceUnavailable, "starting")
+		writeText(w, http.StatusServiceUnavailable, "starting")
 		return
 	}
 
 	// flap during pre-latch: fail phases keep returning starting; ok phase latches
 	if cfg.isFlap() && cfg.flapFail(startedAt, hits) {
-		c.String(http.StatusServiceUnavailable, "starting")
+		writeText(w, http.StatusServiceUnavailable, "starting")
 		return
 	}
 
 	probes.startupLatched = true
-	c.String(http.StatusOK, "started")
+	writeText(w, http.StatusOK, "started")
 }
 
 // --- control API ---
@@ -399,8 +399,8 @@ func StartupHandler(c *gin.Context) {
 // @Success 200 {object} ProbeSnapshot
 // @Failure 401 {object} map[string]string
 // @Router /a/control/probes [get]
-func GetProbesHandler(c *gin.Context) {
-	c.JSON(http.StatusOK, snapshotProbes())
+func GetProbesHandler(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, snapshotProbes())
 }
 
 // @Summary Update probe control state
@@ -414,10 +414,15 @@ func GetProbesHandler(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
 // @Router /a/control/probes [put]
-func PutProbesHandler(c *gin.Context) {
+func PutProbesHandler(w http.ResponseWriter, r *http.Request) {
 	var upd ProbeUpdate
-	if err := c.ShouldBindJSON(&upd); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid json: " + err.Error()})
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
+		return
+	}
+	if err := json.Unmarshal(body, &upd); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json: " + err.Error()})
 		return
 	}
 
@@ -444,7 +449,7 @@ func PutProbesHandler(c *gin.Context) {
 	}
 	probes.mu.Unlock()
 
-	c.JSON(http.StatusOK, snapshotProbes())
+	writeJSON(w, http.StatusOK, snapshotProbes())
 }
 
 func snapshotProbes() ProbeSnapshot {
