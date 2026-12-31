@@ -36,12 +36,12 @@ func SetBuildInfo(version, gitHash string) {
 // @Router /help [get]
 func HelpHandler(c *gin.Context) {
 	c.JSON(http.StatusOK, map[string]string{
-		"/":                    "redirect to swagger docs",
-		"/api-docs/*":          "swagger ui",
-		"/help":                "GET this list",
-		"/version":             "GET build version / git hash",
+		"/":                       "redirect to swagger docs",
+		"/api-docs/*":             "swagger ui",
+		"/help":                   "GET this list",
+		"/version":                "GET build version / git hash",
 		"/livez|/healthz|/health": "GET liveness (LIVE_MODE / LIVE_DELAY)",
-		"/readyz|/ready":       "GET readiness (READY_MODE / READY_DELAY)",
+		"/readyz|/ready":          "GET readiness (READY_MODE / READY_DELAY)",
 		"/startupz|/startup":      "GET startup latch (STARTUP_* / boot delay)",
 		"/ping":                   "GET PONG",
 		"/headers":                "GET request headers",

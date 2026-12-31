@@ -74,9 +74,9 @@ type ProbeSnapshot struct {
 
 // ProbeUpdate is the body for PUT /a/control/probes (all fields optional).
 type ProbeUpdate struct {
-	Live              *ProbeConfig `json:"live,omitempty"`
-	Ready             *ProbeConfig `json:"ready,omitempty"`
-	Startup           *ProbeConfig `json:"startup,omitempty"`
+	Live    *ProbeConfig `json:"live,omitempty"`
+	Ready   *ProbeConfig `json:"ready,omitempty"`
+	Startup *ProbeConfig `json:"startup,omitempty"`
 	// example: true
 	ResetStartupLatch *bool `json:"resetStartupLatch,omitempty" example:"true"`
 }

@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - "release/*"
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - master
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  go:
+    permissions:
+      contents: read
+    uses: donkeyx/.github/.github/workflows/go-ci.yml@6f6f03cd2b025c68d57a67a1eebc7095222b7db0 # 6f6f03c
+    with:
+      cache: true

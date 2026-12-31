@@ -2,9 +2,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"github.com/donkeyx/cluster-utils-api/handlers"
 	"github.com/donkeyx/cluster-utils-api/routes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -354,4 +354,40 @@ func TestProxyRequiresAbsoluteURL(t *testing.T) {
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 	assert.Equal(t, http.StatusBadRequest, rr.Code)
+}
+
+func TestHelpListsCoreRoutes(t *testing.T) {
+	r := setupTestRouter("tok")
+	req := httptest.NewRequest(http.MethodGet, "/help", nil)
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+
+	require.Equal(t, http.StatusOK, rr.Code)
+	body := rr.Body.String()
+	assert.Contains(t, body, "/livez")
+	assert.Contains(t, body, "/a/proxy")
+	assert.Contains(t, body, "/headers")
+}
+
+func TestHeadersEchoRequestHeader(t *testing.T) {
+	r := setupTestRouter("tok")
+	req := httptest.NewRequest(http.MethodGet, "/headers", nil)
+	req.Header.Set("X-Request-Id", "demo-1")
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+
+	require.Equal(t, http.StatusOK, rr.Code)
+	assert.Contains(t, rr.Body.String(), "demo-1")
+}
+
+func TestDebugShowsForwardedClientIP(t *testing.T) {
+	r := setupTestRouter("tok")
+	req := httptest.NewRequest(http.MethodGet, "/debug", nil)
+	req.Header.Set("X-Forwarded-For", "1.2.3.4, 10.0.0.1")
+	rr := httptest.NewRecorder()
+	r.ServeHTTP(rr, req)
+
+	require.Equal(t, http.StatusOK, rr.Code)
+	assert.Contains(t, rr.Body.String(), "1.2.3.4")
+	assert.Contains(t, rr.Body.String(), "/debug")
 }
