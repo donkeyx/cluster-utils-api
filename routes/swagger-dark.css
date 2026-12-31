@@ -4,8 +4,6 @@
  * donkeyx / terminal flair (CSS-only).
  */
 
-@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Outfit:wght@400;500;600;700&display=swap");
-
 :root {
   color-scheme: dark;
   --cu-bg: #07090f;
@@ -30,8 +28,8 @@
   --cu-glow: 0 0 0 1px rgba(110, 168, 255, 0.15), 0 12px 40px rgba(0, 0, 0, 0.45);
   --cu-glow-hot: 0 0 0 1px rgba(34, 211, 166, 0.2), 0 0 28px rgba(34, 211, 166, 0.08);
   --cu-radius: 12px;
-  --cu-font: "Outfit", "Segoe UI", system-ui, sans-serif;
-  --cu-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --cu-font: "Segoe UI", system-ui, sans-serif;
+  --cu-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 @keyframes cu-blink {
@@ -105,7 +103,8 @@ body::after {
   pointer-events: none;
   position: fixed;
   bottom: 14px;
-  right: 18px;
+  left: 18px;
+  right: auto;
   z-index: 9999;
   font-family: var(--cu-mono);
   font-size: 11px;

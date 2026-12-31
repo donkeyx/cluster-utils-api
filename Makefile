@@ -6,11 +6,8 @@ GIT_HASH := $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 BUILD_DATE := $(shell date)
 BUILD_FLAGS := -ldflags="-w -s -X main.Version=$(VERSION) -X main.GitHash=$(GIT_HASH)"
 
-# Pin tool versions (reproducible local + CI)
-SWAG_VERSION := v1.16.6
-
 # Phony targets
-.PHONY: all build test clean deps tools swagger update build-all
+.PHONY: all build test clean deps update build-all openapi
 
 # Targets
 all: clean deps test build-all
@@ -32,27 +29,20 @@ clean:
 deps:
 	go mod download
 
-# Local tooling — pinned, not @latest
-tools:
-	go install github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION)
-
-# Regen OpenAPI + gin docs from annotations
-swagger: tools
-	swag init -g main.go -o docs
+# Regen committed OpenAPI 3.1 spec from huma
+openapi:
+	go test . -run TestCommittedOpenAPIMatchesGenerated -update
 
 # Deliberate upgrades of *direct* deps only (never run naked go get -u ./... in Docker/CI)
 update:
-	go get github.com/gin-gonic/gin@latest
 	go get github.com/prometheus/client_golang@latest
 	go get github.com/stretchr/testify@latest
+	go get github.com/danielgtaylor/huma/v2@latest
 	go get github.com/swaggo/files/v2@latest
-	go get github.com/swaggo/swag@latest
-	go get go.uber.org/zap@latest
 	go get go.opentelemetry.io/otel@latest
 	go get go.opentelemetry.io/otel/sdk@latest
 	go get go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@latest
 	go get go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc@latest
-	go get go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin@latest
 	go get go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp@latest
 	go get golang.org/x/net@latest
 	go get golang.org/x/crypto@latest

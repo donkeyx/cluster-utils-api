@@ -5,20 +5,15 @@ import (
 	"net/http"
 	"path"
 	"path/filepath"
-	"regexp"
 	textTemplate "text/template"
 
-	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files/v2"
-	"github.com/swaggo/swag"
 )
 
-// gin-swagger v1 still wants *webdav.Handler from files v1, and there is no gin-swagger v2.
-// Serve files/v2 embed.FS ourselves and keep the same /api-docs paths and UI options.
+// Serve files/v2 embed.FS and keep the same /api-docs paths and UI options.
+// Spec URL is /openapi.json (OpenAPI 3.1) instead of the old swagger 2 doc.json.
 
 var swaggerFileServer = http.FileServer(http.FS(swaggerFiles.FS))
-
-var swaggerPathMatcher = regexp.MustCompile(`(.*)(index\.html|index\.css|swagger-initializer\.js|doc\.json|favicon-16x16\.png|favicon-32x32\.png|/oauth2-redirect\.html|swagger-ui\.css|swagger-ui\.css\.map|swagger-ui\.js|swagger-ui\.js\.map|swagger-ui-bundle\.js|swagger-ui-bundle\.js\.map|swagger-ui-standalone-preset\.js|swagger-ui-standalone-preset\.js\.map)[?|.]*`)
 
 type swaggerUIConfig struct {
 	URL                      string
@@ -30,9 +25,9 @@ type swaggerUIConfig struct {
 	PersistAuthorization     bool
 }
 
-func swaggerUI() gin.HandlerFunc {
+func swaggerUI() http.HandlerFunc {
 	config := swaggerUIConfig{
-		URL:                      "doc.json",
+		URL:                      "/openapi.json",
 		DocExpansion:             "list",
 		Title:                    "Swagger UI",
 		DefaultModelsExpandDepth: -1,
@@ -47,50 +42,41 @@ func swaggerUI() gin.HandlerFunc {
 	js := textTemplate.Must(textTemplate.New("swagger_index.js").Parse(swaggerJSTpl))
 	css := textTemplate.Must(textTemplate.New("swagger_index.css").Parse(swaggerStyleTpl))
 
-	return func(c *gin.Context) {
-		if c.Request.Method != http.MethodGet {
-			c.AbortWithStatus(http.StatusMethodNotAllowed)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
 
-		matches := swaggerPathMatcher.FindStringSubmatch(c.Request.RequestURI)
-		if len(matches) != 3 {
-			c.String(http.StatusNotFound, http.StatusText(http.StatusNotFound))
-			return
+		file := path.Base(r.PathValue("path"))
+		if file == "." || file == "/" || file == "" {
+			file = "index.html"
 		}
 
-		file := matches[2]
 		switch filepath.Ext(file) {
 		case ".html":
-			c.Header("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		case ".css":
-			c.Header("Content-Type", "text/css; charset=utf-8")
+			w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		case ".js":
-			c.Header("Content-Type", "application/javascript")
+			w.Header().Set("Content-Type", "application/javascript")
 		case ".png":
-			c.Header("Content-Type", "image/png")
+			w.Header().Set("Content-Type", "image/png")
 		case ".json":
-			c.Header("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		}
 
 		switch file {
 		case "index.html":
-			_ = index.Execute(c.Writer, config)
+			_ = index.Execute(w, config)
 		case "index.css":
-			_ = css.Execute(c.Writer, config)
+			_ = css.Execute(w, config)
 		case "swagger-initializer.js":
-			_ = js.Execute(c.Writer, config)
-		case "doc.json":
-			doc, err := swag.ReadDoc(swag.Name)
-			if err != nil {
-				c.AbortWithStatus(http.StatusInternalServerError)
-				return
-			}
-			c.String(http.StatusOK, doc)
+			_ = js.Execute(w, config)
 		default:
-			req := c.Request.Clone(c.Request.Context())
-			req.URL.Path = "/" + path.Base(file)
-			swaggerFileServer.ServeHTTP(c.Writer, req)
+			req := r.Clone(r.Context())
+			req.URL.Path = "/" + file
+			swaggerFileServer.ServeHTTP(w, req)
 		}
 	}
 }

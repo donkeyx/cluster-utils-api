@@ -10,8 +10,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-
-	"github.com/gin-gonic/gin"
 )
 
 func TestIsMetadataIP(t *testing.T) {
@@ -80,19 +78,18 @@ func TestCheckDialAddress(t *testing.T) {
 	}
 }
 
-func proxyRouter() *gin.Engine {
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
-	r.GET("/a/proxy", ProxyGetHandler)
-	r.POST("/a/proxy", ProxyPostHandler)
-	return r
+func proxyRouter() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /a/proxy", ProxyGetHandler)
+	mux.HandleFunc("POST /a/proxy", ProxyPostHandler)
+	return mux
 }
 
-func doGet(r *gin.Engine, target string) *httptest.ResponseRecorder {
+func doGet(r http.Handler, target string) *httptest.ResponseRecorder {
 	return doGetTimeout(r, target, "2")
 }
 
-func doGetTimeout(r *gin.Engine, target, timeout string) *httptest.ResponseRecorder {
+func doGetTimeout(r http.Handler, target, timeout string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, "/a/proxy?timeoutSeconds="+timeout+"&url="+url.QueryEscape(target), nil)
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
@@ -155,7 +152,6 @@ func TestProxyBlocksRedirectToMetadata(t *testing.T) {
 
 func TestProxyAllowMetadataOptIn(t *testing.T) {
 	t.Setenv("PROXY_ALLOW_METADATA", "true")
-	// dial check is skipped; use a closed local port so we fail fast with 502, not 403
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -168,11 +164,9 @@ func TestProxyAllowMetadataOptIn(t *testing.T) {
 		t.Fatalf("opt-in should not 403: %s", rr.Body.String())
 	}
 
-	// metadata ip itself is let through the dial check when opted in (no real dial here)
 	if err := checkDialAddress("tcp", "169.254.169.254:80", nil); err != nil {
 		t.Fatalf("opt-in should not block metadata dial: %v", err)
 	}
-	// through the handler: metadata ip / hostname must not come back 403 when opted in
 	for _, target := range []string{"http://169.254.169.254/", "http://metadata.google.internal/"} {
 		if rr := doGetTimeout(proxyRouter(), target, "0.5"); rr.Code == http.StatusForbidden {
 			t.Fatalf("opt-in %s should not 403: %s", target, rr.Body.String())

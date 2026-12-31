@@ -3,20 +3,17 @@ package routes
 import (
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
-	"go.uber.org/zap"
 )
 
-func swaggerTestRouter() *gin.Engine {
-	gin.SetMode(gin.TestMode)
-	r := gin.New()
-	SetupRouter(zap.NewNop(), "test-token", r)
-	return r
+func swaggerTestRouter() http.Handler {
+	return Handler(slog.New(slog.DiscardHandler), "test-token", "test-ver")
 }
 
 func TestSwaggerUIRoutes(t *testing.T) {
@@ -34,6 +31,19 @@ func TestSwaggerUIRoutes(t *testing.T) {
 		require.Contains(t, body, "./swagger-ui-bundle.js")
 		require.Contains(t, body, "./swagger-ui.css")
 		require.Contains(t, body, "./swagger-initializer.js")
+		require.Contains(t, body, "./swagger-dark.css")
+		require.Contains(t, body, `content="dark"`)
+		require.Contains(t, body, "./swagger-flair.css")
+		require.Contains(t, body, "./swagger-flair.js")
+	})
+
+	t.Run("index.html light", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api-docs/index.html?theme=light", nil)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		require.Equal(t, http.StatusOK, w.Code)
+		require.NotContains(t, w.Body.String(), "./swagger-dark.css")
+		require.Contains(t, w.Body.String(), "./swagger-flair.css")
 	})
 
 	assets := []struct {
@@ -44,6 +54,9 @@ func TestSwaggerUIRoutes(t *testing.T) {
 		{"/api-docs/swagger-ui-bundle.js", "application/javascript"},
 		{"/api-docs/swagger-ui-standalone-preset.js", "application/javascript"},
 		{"/api-docs/swagger-initializer.js", "application/javascript"},
+		{"/api-docs/swagger-dark.css", "text/css"},
+		{"/api-docs/swagger-flair.css", "text/css"},
+		{"/api-docs/swagger-flair.js", "application/javascript"},
 	}
 	for _, tc := range assets {
 		t.Run(tc.path, func(t *testing.T) {
@@ -58,27 +71,33 @@ func TestSwaggerUIRoutes(t *testing.T) {
 			require.NotEmpty(t, body)
 			if tc.path == "/api-docs/swagger-initializer.js" {
 				require.Contains(t, string(body), "SwaggerUIBundle")
+				require.Contains(t, string(body), "/openapi.json")
+				require.Contains(t, string(body), "persistAuthorization: true")
+			}
+			if tc.path == "/api-docs/swagger-dark.css" {
+				require.Contains(t, string(body), "donkeyx@cluster-utils")
+				require.Contains(t, string(body), "TRACE · PING · PROXY")
 			}
 		})
 	}
 
-	t.Run("doc.json", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/api-docs/doc.json", nil)
+	t.Run("openapi.json", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/openapi.json", nil)
 		w := httptest.NewRecorder()
 		r.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusOK, w.Code)
-		require.Contains(t, w.Header().Get("Content-Type"), "application/json")
+		require.Contains(t, w.Header().Get("Content-Type"), "json")
 
 		var spec struct {
-			Swagger string                     `json:"swagger"`
+			OpenAPI string                     `json:"openapi"`
 			Paths   map[string]json.RawMessage `json:"paths"`
 		}
 		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &spec))
-		require.Equal(t, "2.0", spec.Swagger)
+		require.True(t, strings.HasPrefix(spec.OpenAPI, "3.1"))
 		for _, p := range []string{"/ping", "/livez", "/readyz", "/help", "/a/env"} {
 			_, ok := spec.Paths[p]
-			require.True(t, ok, "doc.json missing path %s", p)
+			require.True(t, ok, "openapi.json missing path %s", p)
 		}
 	})
 }
