@@ -1,16 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended",
-    ":dependencyDashboard",
-    ":separateMajorReleases",
-    ":pinDigests"
+    "github>donkeyx/.github"
   ],
-  "automerge": false,
-  "dependencyDashboard": {
-    "enabled": true
-  },
-  "labels": ["dependencies"],
   "enabledManagers": ["gomod", "dockerfile", "github-actions"],
   "postUpdateOptions": ["gomodTidy"],
   "packageRules": [
