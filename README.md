@@ -541,6 +541,7 @@ curl -sS -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/
 | `PORT` | `8080` | listen port |
 | `AUTH_TOKEN` | random each start | fixed bearer for `/a/*` if set |
 | `MAX_DELAY_SECONDS` | `120` (hard max 600) | cap for `/delay`, probe delays, proxy timeouts |
+| `PROXY_ALLOW_METADATA` | `false` | set `true` to let `/a/proxy` reach cloud metadata / link-local addresses (blocked by default) |
 
 ---
 
@@ -682,9 +683,28 @@ This image is a **cluster debug tool**, not a public SaaS. Treat it like you tre
 |----------|----------------|
 | **`/a/env`** | Full process env — **secrets, API keys, cloud creds**. Correct to lock. |
 | **`/a/control/probes`** | Fail liveness → restarts; fail readiness → blackhole traffic; flap → chaos. |
-| **`/a/proxy`** | **SSRF**: call any http(s) URL the pod can reach (other namespaces, cloud metadata `169.254.169.254`, internal admin UIs). Response can **exfiltrate** internal data (status + headers + body) to whoever called you. Also why we do **not** auto-forward `Authorization`/`Cookie` east-west. |
+| **`/a/proxy`** | **SSRF**: call any http(s) URL the pod can reach (other namespaces, internal admin UIs). Response can **exfiltrate** internal data (status + headers + body) to whoever called you. Also why we do **not** auto-forward `Authorization`/`Cookie` east-west. Cloud metadata / link-local targets are blocked by default, see below. |
 
 Same auth model as `/a/env` is the right call for `/a/proxy`. If it’s reachable from an ingress without network policy, auth is the main brake.
+
+### `/a/proxy` and metadata endpoints
+
+By default `/a/proxy` won't connect to cloud metadata or link-local addresses:
+
+* `169.254.0.0/16` (includes `169.254.169.254` on AWS/GCP/Azure)
+* `fe80::/10`
+* `fd00:ec2::254` (AWS IPv6)
+* `100.100.100.200` (Alibaba)
+* hostnames `metadata.google.internal` and `metadata`
+
+The check happens when the connection is dialled, on the IP it actually resolved to, so it also catches redirects to metadata and dns names that resolve there. You get a `403` back:
+
+```
+curl -sS -H "Authorization: Bearer $TOKEN"   "localhost:8080/a/proxy?url=http://169.254.169.254/latest/meta-data/"
+{"durationMs":0,"error":"proxy target is a cloud metadata or link-local address, blocked by default; set PROXY_ALLOW_METADATA=true to allow it","method":"GET","url":"http://169.254.169.254/latest/meta-data/"}
+```
+
+Private ranges (10/8, 172.16/12, 192.168/16) and cluster IPs still work, that's the point of the east-west hop. If you really do want to poke metadata from the pod, set `PROXY_ALLOW_METADATA=true`.
 
 ### Open on purpose (kube + ingress testing)
 

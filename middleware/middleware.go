@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"crypto/subtle"
 	"net/http"
 	"time"
 
@@ -49,7 +50,7 @@ func AuthMiddleware(logger *zap.Logger, st string) gin.HandlerFunc {
 		// Retrieve the logger from the Gin context
 		authHeader := c.GetHeader("Authorization")
 
-		if authHeader != "Bearer "+st {
+		if subtle.ConstantTimeCompare([]byte(authHeader), []byte("Bearer "+st)) != 1 {
 			// Log unauthorized request
 			logger.Info("Unauthorized request")
 

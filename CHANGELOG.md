@@ -5,6 +5,26 @@ the matching version section when present, otherwise the Unreleased section,
 and always append generated notes. After tagging, rename Unreleased to that
 version so later tags do not reuse these notes.
 
+## Unreleased
+
+### Breaking changes
+
+- **`/a/proxy` blocks cloud metadata and link-local targets by default.**
+  Requests that resolve to `169.254.0.0/16` (incl. `169.254.169.254`),
+  `fe80::/10`, `fd00:ec2::254`, `100.100.100.200`, or the hostnames
+  `metadata.google.internal` / `metadata` now get a `403`. This includes
+  redirects to those addresses. Set `PROXY_ALLOW_METADATA=true` if you need
+  to reach them. Private and cluster IPs are unchanged.
+
+### Security
+
+- `/a/proxy` metadata check runs at dial time on the resolved IP, so DNS
+  rebinding doesn't get around it.
+- Random bearer token (when `AUTH_TOKEN` is not set) now comes from
+  `crypto/rand` instead of `math/rand`: 32 random bytes, base64url encoded.
+  `AUTH_TOKEN` still overrides it.
+- Bearer token check uses `crypto/subtle.ConstantTimeCompare`.
+
 ## v3.0.0 - 2026-12-31
 
 ### Breaking changes

@@ -17,8 +17,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
-	"math/rand"
 	"os"
 	"strconv"
 	"time"
@@ -111,13 +112,14 @@ func main() {
 	r.Run(fmt.Sprintf(":%d", port))
 }
 
-func generateRandomToken(length int) string {
-	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-	token := make([]byte, length)
-	for i := 0; i < length; i++ {
-		token[i] = charset[rand.Intn(len(charset))]
+// generateRandomToken returns nBytes of crypto/rand as base64url (no padding).
+func generateRandomToken(nBytes int) string {
+	b := make([]byte, nBytes)
+	if _, err := rand.Read(b); err != nil {
+		// no safe fallback, don't start with a guessable token
+		panic("crypto/rand failed: " + err.Error())
 	}
-	return string(token)
+	return base64.RawURLEncoding.EncodeToString(b)
 }
 
 func getCurlCommand(port int, securityToken string) string {
