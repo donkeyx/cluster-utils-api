@@ -23,7 +23,7 @@ jobs:
       contents: read
       packages: write
       security-events: write
-    uses: donkeyx/.github/.github/workflows/docker.yml@69ef19077c209e17f1d111a291d6ac3722dbb808 # 69ef190
+    uses: donkeyx/.github/.github/workflows/docker.yml@0407cf5c60f910c4eb8404dc24b9c079c3a2d0b9 # 0407cf5
     with:
       ghcr-image: ghcr.io/donkeyx/cluster-utils-api
       dockerhub-image: donkeyx/cluster-utils-api
@@ -34,7 +34,6 @@ jobs:
         type=semver,pattern={{version}}
         type=semver,pattern={{major}}
         type=semver,pattern={{major}}.{{minor}}
-        type=raw,value=latest,enable={{is_default_branch}}
       dockerhub-short-description: "Tiny distroless HTTP debug API for testing routing, headers and probes in Kubernetes."
     secrets:
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
