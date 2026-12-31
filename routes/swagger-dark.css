@@ -103,7 +103,8 @@ body::after {
   pointer-events: none;
   position: fixed;
   bottom: 14px;
-  right: 18px;
+  left: 18px;
+  right: auto;
   z-index: 9999;
   font-family: var(--cu-mono);
   font-size: 11px;

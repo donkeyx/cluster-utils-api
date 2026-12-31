@@ -26,8 +26,12 @@
 .cu-flair-meta {
   color: #3e4c59;
 }
+.swagger-ui {
+  padding-bottom: 36px;
+}
+
 .cu-flair-foot {
-  margin: 28px 16px 48px;
+  margin: 28px 16px 56px;
   padding: 12px 14px;
   border: 1px dashed #9aa5b1;
   border-radius: 10px;
