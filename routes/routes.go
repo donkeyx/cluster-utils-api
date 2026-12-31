@@ -62,11 +62,11 @@ func newAPI(mux *http.ServeMux, version string) huma.API {
 	config.OpenAPIPath = "/openapi"
 	config.CreateHooks = nil // keep response bodies free of $schema
 	config.Info.Description = "HTTP sidekick for cluster-utils — drop into a namespace and poke probes, ingress headers, env, and east-west hops.\n\n" +
-		"• Authorize (top-right lock): Bearer <token>  e.g. local podman → Bearer dev\n" +
-		"• Probes: /startupz /livez /readyz  ·  Control: GET|PUT /a/control/probes\n" +
-		"• Proxy: GET /a/proxy?url=https://httpbin.org/get  (or POST JSON body)\n" +
-		"• Docs / source: https://github.com/donkeyx/cluster-utils-api\n" +
-		"• Pair (shell toolkit): https://github.com/donkeyx/cluster-utils"
+		"- Authorize (top-right lock): Bearer &lt;token&gt;  e.g. local podman → Bearer dev\n" +
+		"- Probes: /startupz /livez /readyz  ·  Control: GET|PUT /a/control/probes\n" +
+		"- Proxy: GET /a/proxy?url=https://httpbin.org/get  (or POST JSON body)\n" +
+		"- Docs / source: [https://github.com/donkeyx/cluster-utils-api](https://github.com/donkeyx/cluster-utils-api)\n" +
+		"- Pair (shell toolkit): [https://github.com/donkeyx/cluster-utils](https://github.com/donkeyx/cluster-utils)"
 	config.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
 		"BearerAuth": {
 			Type:        "apiKey",
@@ -182,15 +182,15 @@ func applySwaggerTarget(api huma.API, r *http.Request) {
 	openAPIBaseDescOnce.Do(func() {
 		openAPIBaseDesc = api.OpenAPI().Info.Description
 	})
-	api.OpenAPI().Servers = []*huma.Server{{URL: scheme + "://" + host}}
+	api.OpenAPI().Servers = []*huma.Server{{URL: scheme + "://" + host + "/"}}
 	api.OpenAPI().Info.Description = openAPIBaseDesc + fmt.Sprintf(
-		"\n\n---\n\n**Try-it-out target (now):** `%s://%s/`  \n"+
+		"\n\n**Base URL:** `%s://%s/`\n\n---\n\n**Try-it-out target (now):** `%s://%s/`  \n"+
 			"_host from %s · scheme from %s_  \n\n"+
 			"Change for this tab: append query params, e.g.  \n"+
 			"`/api-docs/index.html?host=my-svc.ns.svc:8080&scheme=http`  \n"+
 			"Or set env `SWAGGER_HOST` / `SWAGGER_SCHEME` once at startup.  \n"+
 			"Priority: **query → env → request Host**.",
-		scheme, host, hostSource, schemeSource,
+		scheme, host, scheme, host, hostSource, schemeSource,
 	)
 }
 
