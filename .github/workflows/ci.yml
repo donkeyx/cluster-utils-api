@@ -21,6 +21,6 @@ jobs:
   go:
     permissions:
       contents: read
-    uses: donkeyx/.github/.github/workflows/go-ci.yml@dd7f64de3453bbf314ca0987089bdef0b0c69154 # dd7f64d
+    uses: donkeyx/.github/.github/workflows/go-ci.yml@2c5e2792393416ec9f58d845cebdb91f706674b0 # 2c5e279
     with:
       cache: true
