@@ -28,10 +28,6 @@ jobs:
       ghcr-image: ghcr.io/donkeyx/cluster-utils-api
       dockerhub-image: donkeyx/cluster-utils-api
       publish: ${{ github.event_name != 'pull_request' }}
-      # PR builds stay unloaded so provenance/sbom can stay on, same as before.
-      load: "false"
-      provenance: "true"
-      sbom: "true"
       tags: |
         type=sha
         type=ref,event=branch
