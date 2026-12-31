@@ -1,4 +1,5 @@
 bin/*
+dist/
 *.log
 *.log
 __debug_bin

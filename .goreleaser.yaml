@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+project_name: cu-api
+
+builds:
+  - id: cu-api
+    main: .
+    binary: cu-api
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+      - android
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+      - goos: android
+        goarch: amd64
+    ldflags:
+      - -s -w -X main.Version={{.Version}} -X main.GitHash={{.ShortCommit}}
+
+archives:
+  - formats: [binary]
+    # Match make build-all names, including the android/arm64 outlier.
+    name_template: >-
+      {{- if and (eq .Os "android") (eq .Arch "arm64") -}}
+      cu-api.arm64
+      {{- else -}}
+      cu-api.{{ .Os }}.{{ .Arch }}
+      {{- end -}}
+
+checksum:
+  disable: true
+
+changelog:
+  disable: true

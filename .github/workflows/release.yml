@@ -14,17 +14,9 @@ jobs:
   release:
     permissions:
       contents: write
-    uses: donkeyx/.github/.github/workflows/release.yml@6f6f03cd2b025c68d57a67a1eebc7095222b7db0 # 6f6f03c
+      id-token: write
+      attestations: write
+    uses: donkeyx/.github/.github/workflows/release.yml@0afca987305e5941d024700ac1f315c52b8b4051 # 0afca98
     with:
       changelog: CHANGELOG.md
-      setup-go: true
-      cache: true
       environment: deployment
-      build-command: make build-all
-      files: |
-        bin/cu-api.arm64
-        bin/cu-api.darwin.amd64
-        bin/cu-api.darwin.arm64
-        bin/cu-api.linux.amd64
-        bin/cu-api.linux.arm64
-        bin/cu-api.windows.amd64

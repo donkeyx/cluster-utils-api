@@ -1,0 +1,14 @@
+name: GoReleaser check
+
+on:
+  pull_request:
+    branches:
+      - master
+
+permissions: {}
+
+jobs:
+  goreleaser-check:
+    permissions:
+      contents: read
+    uses: donkeyx/.github/.github/workflows/goreleaser-check.yml@0afca987305e5941d024700ac1f315c52b8b4051 # 0afca98
